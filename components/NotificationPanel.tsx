@@ -1,3 +1,4 @@
+
 // Fix: Providing an implementation for the NotificationPanel component.
 import React from 'react';
 import { BellIcon } from './icons';

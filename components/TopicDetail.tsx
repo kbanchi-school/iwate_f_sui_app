@@ -1,430 +1,275 @@
-import React, { useState } from 'react';
-import { Topic, Opinion, Stance, Question, User, UserRole } from '../types';
-import { ArrowLeftIcon, UserGroupIcon, ChatBubbleBottomCenterTextIcon, ArrowUturnLeftIcon, CalendarDaysIcon, ClockIcon, MapPinIcon, LinkIcon } from './icons';
+import React, { useState, useMemo } from 'react';
+import { Topic, User, Opinion, Stance, Question, Reply, MeetingDetails } from '../types';
 import OpinionForm from './OpinionForm';
-import Modal from './Modal';
+import { 
+    ArrowLeftIcon, 
+    HandThumbUpIcon, 
+    ChatBubbleIcon, 
+    PaperAirplaneIcon,
+    CalendarDaysIcon,
+    ClockIcon,
+    MapPinIcon,
+    LinkIcon,
+    PencilSquareIcon,
+    TrashIcon
+} from './icons';
+import { isContentInappropriate } from '../utils/moderation';
 
 interface TopicDetailProps {
   topic: Topic;
+  currentUser: User;
   onBack: () => void;
   onAddOpinion: (opinion: Omit<Opinion, 'id' | 'createdAt' | 'likedBy' | 'questions' | 'author'>) => void;
-  onLikeOpinion: (opinionId: string) => void;
+  onToggleLike: (opinionId: string) => void;
   onAddQuestion: (opinionId: string, questionText: string) => void;
   onAddReply: (opinionId: string, questionId: string, replyText: string) => void;
-  currentUser: User;
+  onEditMeeting: (topicId: string) => void;
+  onCancelMeeting: (topicId: string) => void;
 }
 
+const AVATAR_COLORS = [
+  'bg-red-500', 'bg-orange-500', 'bg-amber-500', 'bg-yellow-500', 
+  'bg-lime-500', 'bg-green-500', 'bg-emerald-500', 'bg-teal-500', 
+  'bg-cyan-500', 'bg-sky-500', 'bg-blue-500', 'bg-indigo-500', 
+  'bg-violet-500', 'bg-purple-500', 'bg-fuchsia-500', 'bg-pink-500', 'bg-rose-500'
+];
+
+const getAvatarColor = (name: string) => {
+  const charCodeSum = name.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return AVATAR_COLORS[charCodeSum % AVATAR_COLORS.length];
+};
+
+const Avatar: React.FC<{ user: User }> = ({ user }) => (
+  <div className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center text-white font-bold ${getAvatarColor(user.name)}`}>
+    {user.name.charAt(0)}
+  </div>
+);
+
+const RoleBadge: React.FC<{ role: '先生' | '生徒' }> = ({ role }) => {
+    const isTeacher = role === '先生';
+    return (
+        <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${isTeacher ? 'bg-indigo-100 text-indigo-800' : 'bg-gray-100 text-gray-700'}`}>
+            {role}
+        </span>
+    );
+};
+
 const StanceBadge: React.FC<{ stance: Stance }> = ({ stance }) => {
-  const stanceColors = {
+  const stanceStyles: Record<Stance, string> = {
     [Stance.For]: 'bg-blue-100 text-blue-800 border-blue-200',
     [Stance.Against]: 'bg-red-100 text-red-800 border-red-200',
     [Stance.Neutral]: 'bg-gray-100 text-gray-800 border-gray-200',
   };
   return (
-    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${stanceColors[stance]}`}>
+    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${stanceStyles[stance]}`}>
       {stance}
     </span>
   );
 };
 
-const RoleBadge: React.FC<{ role: UserRole }> = ({ role }) => {
-    const isTeacher = role === '先生';
-    const colors = isTeacher 
-      ? 'bg-amber-100 text-amber-800' 
-      : 'bg-cyan-100 text-cyan-800';
-    return (
-      <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${colors}`}>
-        {role}
-      </span>
-    );
-};
+const UserInfo: React.FC<{user: User, date: string}> = ({user, date}) => (
+    <div className="flex items-center space-x-2">
+        <p className="font-semibold text-gray-800">{user.name}</p>
+        <RoleBadge role={user.role} />
+        {user.role === '生徒' && user.grade && (
+            <span className="text-xs text-gray-500">({user.grade}年)</span>
+        )}
+        <span className="text-xs text-gray-400">&middot;</span>
+        <p className="text-xs text-gray-500">{new Date(date).toLocaleString('ja-JP')}</p>
+    </div>
+);
 
-const Avatar: React.FC<{user: User}> = ({ user }) => {
-    const getInitials = (name: string) => {
-        const parts = name.split(' ');
-        if (parts.length > 1 && parts[0] && parts[parts.length - 1]) {
-            return parts[0][0] + parts[parts.length - 1][0];
-        }
-        return name.substring(0, 2);
-    }
-
-    const colors = [
-        'bg-red-200 text-red-800', 'bg-blue-200 text-blue-800', 'bg-green-200 text-green-800',
-        'bg-yellow-200 text-yellow-800', 'bg-purple-200 text-purple-800', 'bg-pink-200 text-pink-800',
-        'bg-indigo-200 text-indigo-800', 'bg-cyan-200 text-cyan-800', 'bg-orange-200 text-orange-800',
-    ];
-    
-    const colorIndex = (user.name.charCodeAt(0) + user.name.length) % colors.length;
-
-    return (
-        <div className={`w-10 h-10 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-sm uppercase ${colors[colorIndex]}`}>
-            {getInitials(user.name)}
+const MeetingInfo: React.FC<{meeting: MeetingDetails, topicAuthor: User, currentUser: User, onEdit: () => void, onCancel: () => void}> = ({meeting, topicAuthor, currentUser, onEdit, onCancel}) => (
+    <div className="bg-white p-5 rounded-lg border border-gray-200 mb-8">
+        <div className="flex justify-between items-start">
+            <div>
+                <h3 className="text-lg font-semibold text-gray-800 flex items-center">
+                    <CalendarDaysIcon className="h-6 w-6 mr-2 text-indigo-500"/>
+                    会議の予定
+                </h3>
+            </div>
+            {currentUser.name === topicAuthor.name && (
+                <div className="flex space-x-2">
+                    <button onClick={onEdit} className="p-2 text-gray-500 hover:bg-gray-100 hover:text-indigo-600 rounded-md"><PencilSquareIcon className="h-5 w-5"/></button>
+                    <button onClick={onCancel} className="p-2 text-gray-500 hover:bg-red-50 hover:text-red-600 rounded-md"><TrashIcon className="h-5 w-5"/></button>
+                </div>
+            )}
         </div>
-    );
-}
+        <div className="mt-4 pl-8 space-y-3 text-gray-700">
+            <div className="flex items-center space-x-3">
+                <ClockIcon className="h-5 w-5 text-gray-400" />
+                <span>{new Date(meeting.dateTime).toLocaleString('ja-JP', { dateStyle: 'long', timeStyle: 'short' })}</span>
+            </div>
+            <div className="flex items-center space-x-3">
+                {meeting.method === 'オンライン' ? <LinkIcon className="h-5 w-5 text-gray-400" /> : <MapPinIcon className="h-5 w-5 text-gray-400" />}
+                <span className="truncate">{meeting.location}</span>
+            </div>
+        </div>
+    </div>
+);
 
-const QuestionForm: React.FC<{ onSubmit: (text: string) => void; onClose: () => void; }> = ({ onSubmit, onClose }) => {
-  const [text, setText] = useState('');
-  const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) {
-      setError('質問内容を入力してください。');
+const TopicDetail: React.FC<TopicDetailProps> = ({
+  topic, currentUser, onBack, onAddOpinion, onToggleLike, onAddQuestion, onAddReply, onEditMeeting, onCancelMeeting
+}) => {
+  const [activeQuestionForms, setActiveQuestionForms] = useState<Record<string, string>>({}); 
+  const [activeReplyForms, setActiveReplyForms] = useState<Record<string, string>>({});
+  const [isChecking, setIsChecking] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<Record<string, string>>({});
+  
+  const opinionsByStance = useMemo(() => {
+    return topic.opinions.reduce((acc, opinion) => {
+      acc[opinion.stance] = [...(acc[opinion.stance] || []), opinion];
+      return acc;
+    }, {} as Record<Stance, Opinion[]>);
+  }, [topic.opinions]);
+
+  const sortedStances = [Stance.For, Stance.Against, Stance.Neutral];
+  
+  const handleFormSubmit = async (id: string, text: string, action: (text: string) => void) => {
+    setError(prev => ({ ...prev, [id]: '' }));
+    setIsChecking(prev => ({ ...prev, [id]: true }));
+    if(await isContentInappropriate(text)) {
+      setError(prev => ({ ...prev, [id]: '不適切な言葉が含まれているため、投稿できません。' }));
+      setIsChecking(prev => ({ ...prev, [id]: false }));
       return;
     }
-    onSubmit(text);
-  };
+    action(text);
+    setIsChecking(prev => ({ ...prev, [id]: false }));
+  }
+
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="question-text" className="block text-sm font-medium text-gray-700">
-          質問内容
-        </label>
-        <textarea
-          id="question-text"
-          rows={4}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-          placeholder="意見に対しての質問を具体的に記述してください。"
-        />
-      </div>
-      {error && <p className="text-red-500 text-sm">{error}</p>}
-      <div className="flex justify-end space-x-3 pt-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-        >
-          キャンセル
-        </button>
-        <button
-          type="submit"
-          className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-sky-500 to-indigo-500 rounded-lg shadow-md hover:from-sky-600 hover:to-indigo-600"
-        >
-          質問を投稿
-        </button>
-      </div>
-    </form>
-  );
-};
-
-const ReplyForm: React.FC<{ onSubmit: (text: string) => void; onClose: () => void; question: Question }> = ({ onSubmit, onClose, question }) => {
-    const [text, setText] = useState('');
-    const [error, setError] = useState('');
-  
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!text.trim()) {
-        setError('返信内容を入力してください。');
-        return;
-      }
-      onSubmit(text);
-    };
-  
-    return (
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="bg-gray-50 p-3 rounded-md border">
-            <p className="text-sm text-gray-500 mb-1">質問:</p>
-            <p className="text-sm text-gray-800 whitespace-pre-wrap">{question.text}</p>
-        </div>
-        <div>
-          <label htmlFor="reply-text" className="block text-sm font-medium text-gray-700">
-            返信内容
-          </label>
-          <textarea
-            id="reply-text"
-            rows={4}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-            placeholder="質問への回答を記述してください。"
-          />
-        </div>
-        {error && <p className="text-red-500 text-sm">{error}</p>}
-        <div className="flex justify-end space-x-3 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            キャンセル
-          </button>
-          <button
-            type="submit"
-            className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-sky-500 to-indigo-500 rounded-lg shadow-md hover:from-sky-600 hover:to-indigo-600"
-          >
-            返信する
-          </button>
-        </div>
-      </form>
-    );
-  };
-
-
-const TopicDetail: React.FC<TopicDetailProps> = ({ topic, onBack, onAddOpinion, onLikeOpinion, onAddQuestion, onAddReply, currentUser }) => {
-  const [isLikersModalOpen, setIsLikersModalOpen] = useState(false);
-  const [viewingLikersOf, setViewingLikersOf] = useState<Opinion | null>(null);
-  const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
-  const [questioningOpinion, setQuestioningOpinion] = useState<Opinion | null>(null);
-  const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
-  const [replyingTo, setReplyingTo] = useState<{ opinion: Opinion; question: Question } | null>(null);
-
-  const openLikersModal = (opinion: Opinion) => {
-    if (opinion.likedBy.length > 0) {
-      setViewingLikersOf(opinion);
-      setIsLikersModalOpen(true);
-    }
-  };
-
-  const closeLikersModal = () => {
-    setIsLikersModalOpen(false);
-    setViewingLikersOf(null);
-  };
-
-  const openQuestionModal = (opinion: Opinion) => {
-    setQuestioningOpinion(opinion);
-    setIsQuestionModalOpen(true);
-  };
-
-  const closeQuestionModal = () => {
-    setQuestioningOpinion(null);
-    setIsQuestionModalOpen(false);
-  };
-
-  const handleQuestionSubmit = (questionText: string) => {
-    if (questioningOpinion) {
-      onAddQuestion(questioningOpinion.id, questionText);
-      closeQuestionModal();
-    }
-  };
-
-  const openReplyModal = (opinion: Opinion, question: Question) => {
-    setReplyingTo({ opinion, question });
-    setIsReplyModalOpen(true);
-  };
-
-  const closeReplyModal = () => {
-    setReplyingTo(null);
-    setIsReplyModalOpen(false);
-  };
-
-  const handleReplySubmit = (replyText: string) => {
-    if (replyingTo) {
-      onAddReply(replyingTo.opinion.id, replyingTo.question.id, replyText);
-      closeReplyModal();
-    }
-  };
-
-  const sortedOpinions = [...topic.opinions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-  return (
-    <>
-      <div className="p-4 sm:p-6 lg:p-8">
+    <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+      <header className="mb-6">
         <button
           onClick={onBack}
-          className="inline-flex items-center space-x-2 text-indigo-600 hover:text-indigo-800 mb-6 group"
+          className="inline-flex items-center text-sm font-medium text-gray-600 hover:text-indigo-600 mb-4 group"
         >
-          <ArrowLeftIcon className="h-5 w-5 transition-transform group-hover:-translate-x-1" />
-          <span>議題一覧に戻る</span>
+          <ArrowLeftIcon className="h-4 w-4 mr-2 transition-transform group-hover:-translate-x-1" />
+          議題一覧に戻る
         </button>
-        
-        <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 border mb-8">
-          <h2 className="text-3xl font-bold text-slate-900 mb-3">{topic.title}</h2>
-          <div className="flex items-center space-x-2 text-sm text-gray-500 mb-4">
-              <span>提案者:</span>
-              <span className="font-semibold text-gray-700">{topic.author.name}</span>
-              <RoleBadge role={topic.author.role} />
-          </div>
-          <p className="text-gray-700 whitespace-pre-wrap">{topic.description}</p>
+        <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 break-words">{topic.title}</h1>
+        <p className="mt-3 text-gray-600">{topic.description}</p>
+        <div className="mt-4 flex items-center space-x-2">
+            <p className="text-sm text-gray-500">提案者:</p>
+            <UserInfo user={topic.author} date={topic.createdAt} />
         </div>
+      </header>
 
-        {topic.meeting && (
-          <div className="bg-amber-50/80 border-l-4 border-amber-400 rounded-r-lg p-6 mb-8 shadow-sm">
-            <div className="flex items-start">
-              <CalendarDaysIcon className="h-6 w-6 text-amber-600 mr-4 flex-shrink-0"/>
-              <div>
-                <h3 className="text-lg font-semibold text-amber-900 mb-3">会議が予定されています</h3>
-                <div className="space-y-3 text-amber-800">
-                   <div className="flex items-center">
-                     <span className="font-semibold w-20 flex-shrink-0">方法:</span>
-                     <span>{topic.meeting.method}</span>
-                   </div>
-                   <div className="flex items-center">
-                    <span className="font-semibold w-20 flex-shrink-0">
-                      {topic.meeting.method === '対面' ? '場所:' : 'URL:'}
-                    </span>
-                    <span className="break-all">{topic.meeting.location}</span>
-                   </div>
-                   <div className="flex items-center">
-                    <span className="font-semibold w-20 flex-shrink-0">日時:</span>
-                    <span>
-                      {new Date(topic.meeting.dateTime).toLocaleString('ja-JP', {
-                        year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit'
-                      })}
-                    </span>
-                   </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <OpinionForm onSubmit={onAddOpinion} />
+      <main>
+        {topic.meeting && <MeetingInfo 
+            meeting={topic.meeting}
+            topicAuthor={topic.author}
+            currentUser={currentUser}
+            onEdit={() => onEditMeeting(topic.id)}
+            onCancel={() => onCancelMeeting(topic.id)}
+        />}
         
-        <div>
-          <h3 className="text-xl font-semibold text-slate-800 mb-4 border-b pb-2">
-            みんなの意見 ({topic.opinions.length}件)
-          </h3>
-          {sortedOpinions.length > 0 ? (
-            <div className="space-y-6">
-              {sortedOpinions.map((opinion) => {
-                const isLikedByCurrentUser = currentUser && opinion.likedBy.includes(currentUser.name);
-                const sortedQuestions = opinion.questions ? [...opinion.questions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) : [];
+        <OpinionForm onSubmit={onAddOpinion} />
 
-                return (
-                  <div key={opinion.id} className="bg-white rounded-2xl shadow-lg p-5 border border-slate-200/80">
-                    <div className="flex items-start space-x-4">
+        <div className="space-y-10">
+          {sortedStances.map(stance => (
+            opinionsByStance[stance] && opinionsByStance[stance].length > 0 && (
+              <section key={stance}>
+                <div className="flex items-center mb-4">
+                  <StanceBadge stance={stance} />
+                  <span className="ml-3 font-semibold text-gray-700">({opinionsByStance[stance].length})</span>
+                  <div className="flex-grow h-px bg-gray-200 ml-4"></div>
+                </div>
+                <div className="space-y-6">
+                  {opinionsByStance[stance].map(opinion => (
+                    <article key={opinion.id} className="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                      <div className="flex items-start space-x-4">
                         <Avatar user={opinion.author} />
-                        <div className="flex-1">
-                            <div className="flex justify-between items-start mb-1">
-                                <div className="flex items-center space-x-3">
-                                    <span className="font-semibold text-slate-800">{opinion.author.name}</span>
-                                    <RoleBadge role={opinion.author.role} />
-                                </div>
-                                <div className="flex items-center text-xs text-gray-400">
-                                    <ClockIcon className="w-4 h-4 mr-1"/>
-                                    <span>{new Date(opinion.createdAt).toLocaleString('ja-JP')}</span>
-                                </div>
-                            </div>
-                            <div className="mb-3 mt-1">
-                                <StanceBadge stance={opinion.stance} />
-                            </div>
-                            <p className="text-gray-700 mb-3 whitespace-pre-wrap">{opinion.text}</p>
-                            
-                            <div className="flex items-center justify-end space-x-4">
-                                <button
-                                onClick={() => openQuestionModal(opinion)}
-                                className="flex items-center space-x-2 px-3 py-1 border border-gray-300 rounded-full text-sm font-medium text-slate-700 bg-white hover:bg-gray-100 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                                aria-label="質問する"
-                                >
-                                    <ChatBubbleBottomCenterTextIcon className="h-5 w-5" />
-                                    <span>質問する</span>
-                                </button>
-                                
-                                <button
-                                onClick={() => onLikeOpinion(opinion.id)}
-                                className={`flex items-center space-x-2 px-3 py-1 border rounded-full text-sm font-medium transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 ${
-                                    isLikedByCurrentUser
-                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
-                                        : 'border-gray-300 bg-white text-slate-700 hover:bg-gray-100'
-                                }`}
-                                aria-pressed={isLikedByCurrentUser}
-                                >
-                                    <span className={`text-lg transition-all duration-200 ease-in-out ${isLikedByCurrentUser ? 'scale-110' : 'grayscale'}`}>👍️</span>
-                                    <span
-                                        className={`font-semibold ${opinion.likedBy.length > 0 ? 'hover:underline cursor-pointer' : 'cursor-default'}`}
-                                        onClick={(e) => {
-                                            if (opinion.likedBy.length > 0) {
-                                                e.stopPropagation();
-                                                openLikersModal(opinion);
-                                            }
-                                        }}
-                                        aria-label="いいねした人の数を表示"
-                                    >
-                                        {opinion.likedBy.length}
-                                    </span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {sortedQuestions.length > 0 && (
-                      <div className="mt-4 pt-4 border-t border-gray-200/80 ml-4 pl-10">
-                        <div className="space-y-4">
-                          {sortedQuestions.map(q => (
-                            <div key={q.id} className="relative">
-                               <div className="absolute top-0 -left-6 w-10 flex justify-center">
-                                 <div className="w-px h-full bg-slate-200"></div>
-                                 <div className="w-4 h-px absolute top-5 bg-slate-200"></div>
-                               </div>
-                                <div className="flex items-start space-x-3">
-                                  <Avatar user={q.author} />
-                                  <div className="flex-1 bg-slate-50 rounded-xl p-3">
-                                    <div className="flex items-center space-x-2 mb-1">
-                                        <span className="text-sm font-semibold text-slate-800">{q.author.name}</span>
-                                        <RoleBadge role={q.author.role} />
+                        <div className="flex-grow">
+                          <UserInfo user={opinion.author} date={opinion.createdAt} />
+                          <p className="mt-2 text-gray-800 whitespace-pre-wrap">{opinion.text}</p>
+                          
+                          <div className="mt-4 flex items-center space-x-4 text-sm">
+                            <button onClick={() => onToggleLike(opinion.id)} className={`flex items-center space-x-1.5 group ${opinion.likedBy.includes(currentUser.name) ? 'text-indigo-600 font-semibold' : 'text-gray-500 hover:text-indigo-600'}`}>
+                              <HandThumbUpIcon className={`h-5 w-5 transition-transform group-hover:scale-110 ${opinion.likedBy.includes(currentUser.name) ? '' : 'text-gray-400 group-hover:text-indigo-500'}`}/>
+                              <span>{opinion.likedBy.length}</span>
+                            </button>
+                             <div className="flex items-center space-x-1.5 text-gray-500">
+                                <ChatBubbleIcon className="h-5 w-5 text-gray-400" />
+                                <span>{opinion.questions.length}</span>
+                             </div>
+                          </div>
+                          
+                          <div className="mt-5 space-y-4">
+                            {opinion.questions.map(q => (
+                                <div key={q.id} className="flex space-x-3">
+                                    <div className="flex flex-col items-center">
+                                        <Avatar user={q.author} />
+                                        {q.reply && <div className="w-px h-full bg-gray-200 my-1"></div>}
                                     </div>
-                                    <p className="text-sm text-gray-800 whitespace-pre-wrap">{q.text}</p>
-                                  </div>
-                                </div>
-                                <div className="flex items-center justify-between text-xs text-gray-500 mt-1 ml-14 pl-4">
-                                    <span>{new Date(q.createdAt).toLocaleString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                                    {currentUser.name === opinion.author.name && !q.reply && (
-                                    <button onClick={() => openReplyModal(opinion, q)} className="text-xs font-medium text-indigo-600 hover:underline">返信する</button>
-                                    )}
-                                </div>
-                                
-                                {q.reply && (
-                                    <div className="mt-2 ml-14 flex items-start space-x-3 pl-4 relative">
-                                        <div className="absolute top-0 -left-2 w-10 flex justify-center">
-                                            <div className="w-px h-full bg-slate-200"></div>
-                                            <div className="w-4 h-px absolute top-5 bg-slate-200"></div>
+                                    <div className="flex-grow">
+                                        <div className="bg-gray-50 p-3 rounded-lg border border-gray-200/80">
+                                            <UserInfo user={q.author} date={q.createdAt}/>
+                                            <p className="text-sm text-gray-800 mt-1">{q.text}</p>
                                         </div>
-                                        <div className="flex-1 flex items-start space-x-3">
-                                            <Avatar user={q.reply.author} />
-                                            <div className="flex-1 bg-indigo-50/70 rounded-xl p-3">
-                                                <div className="flex items-center space-x-2 mb-1">
-                                                    <span className="text-sm font-semibold text-slate-800">{q.reply.author.name}</span>
-                                                    <span className="text-xs text-indigo-600">(意見の投稿者)</span>
+                                        {q.reply && (
+                                            <div className="flex space-x-3 mt-3">
+                                                <Avatar user={q.reply.author} />
+                                                <div className="bg-indigo-50 p-3 rounded-lg border border-indigo-200/80 flex-grow">
+                                                    <UserInfo user={q.reply.author} date={q.reply.createdAt}/>
+                                                    <p className="text-sm text-indigo-900 mt-1">{q.reply.text}</p>
                                                 </div>
-                                                <p className="text-sm text-gray-800 whitespace-pre-wrap">{q.reply.text}</p>
                                             </div>
-                                        </div>
+                                        )}
+                                        {!q.reply && currentUser.name === opinion.author.name && (
+                                            <form onSubmit={(e) => {
+                                                e.preventDefault();
+                                                const replyText = activeReplyForms[q.id];
+                                                if(replyText && replyText.trim()) {
+                                                    handleFormSubmit(`reply-${q.id}`, replyText.trim(), (text) => {
+                                                        onAddReply(opinion.id, q.id, text);
+                                                        setActiveReplyForms(prev => ({...prev, [q.id]: ''}));
+                                                    });
+                                                }
+                                            }} className="mt-3 flex items-center space-x-2">
+                                                <input type="text" placeholder="返信する..." value={activeReplyForms[q.id] || ''} onChange={(e) => setActiveReplyForms(prev => ({...prev, [q.id]: e.target.value}))} disabled={isChecking[`reply-${q.id}`]} className="block w-full text-sm rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-gray-50"/>
+                                                <button type="submit" className="p-2 rounded-full text-indigo-600 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed" disabled={isChecking[`reply-${q.id}`] || !activeReplyForms[q.id] || !activeReplyForms[q.id].trim()}>
+                                                    <PaperAirplaneIcon className="h-5 w-5"/>
+                                                </button>
+                                            </form>
+                                        )}
+                                        {error[`reply-${q.id}`] && <p className="text-red-500 text-xs mt-1">{error[`reply-${q.id}`]}</p>}
                                     </div>
-                                )}
-                            </div>
-                          ))}
+                                </div>
+                            ))}
+                            <form onSubmit={(e) => {
+                                e.preventDefault();
+                                const questionText = activeQuestionForms[opinion.id];
+                                if(questionText && questionText.trim()) {
+                                    handleFormSubmit(`question-${opinion.id}`, questionText.trim(), (text) => {
+                                        onAddQuestion(opinion.id, text);
+                                        setActiveQuestionForms(prev => ({...prev, [opinion.id]: ''}));
+                                    });
+                                }
+                             }} className="flex items-center space-x-3 pt-2">
+                                <Avatar user={currentUser} />
+                                <div className="flex-grow">
+                                    <input type="text" placeholder="この意見について質問する..." value={activeQuestionForms[opinion.id] || ''} onChange={(e) => setActiveQuestionForms(prev => ({...prev, [opinion.id]: e.target.value}))} disabled={isChecking[`question-${opinion.id}`]} className="block w-full text-sm rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:bg-gray-50"/>
+                                    {error[`question-${opinion.id}`] && <p className="text-red-500 text-xs mt-1">{error[`question-${opinion.id}`]}</p>}
+                                </div>
+                                <button type="submit" className="p-2 rounded-full text-indigo-600 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed" disabled={isChecking[`question-${opinion.id}`] || !activeQuestionForms[opinion.id] || !activeQuestionForms[opinion.id].trim()}>
+                                    <PaperAirplaneIcon className="h-5 w-5"/>
+                                </button>
+                            </form>
+                          </div>
                         </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="text-center py-10 px-6 bg-gray-50 rounded-lg">
-              <p className="text-gray-500">まだ意見がありません。最初の意見を投稿しましょう！</p>
-            </div>
-          )}
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )
+          ))}
         </div>
-      </div>
-      
-      <Modal isOpen={isLikersModalOpen} onClose={closeLikersModal} title={`「いいね！」した人 (${viewingLikersOf?.likedBy.length || 0}人)`}>
-        {viewingLikersOf && viewingLikersOf.likedBy.length > 0 ? (
-          <ul className="space-y-3 max-h-60 overflow-y-auto">
-            {viewingLikersOf.likedBy.map((name, index) => (
-              <li key={index} className="flex items-center space-x-3 bg-gray-50 p-2 rounded-md">
-                <UserGroupIcon className="h-5 w-5 text-gray-500" />
-                <span className="text-gray-800">{name}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-gray-500 text-center">まだ「いいね！」した人はいません。</p>
-        )}
-      </Modal>
-
-      <Modal isOpen={isQuestionModalOpen} onClose={closeQuestionModal} title={`「${questioningOpinion?.author.name}」さんへの質問`}>
-        {questioningOpinion && <QuestionForm onSubmit={handleQuestionSubmit} onClose={closeQuestionModal} />}
-      </Modal>
-
-      <Modal isOpen={isReplyModalOpen} onClose={closeReplyModal} title={`質問への返信`}>
-        {replyingTo && <ReplyForm onSubmit={handleReplySubmit} onClose={closeReplyModal} question={replyingTo.question} />}
-      </Modal>
-    </>
+      </main>
+    </div>
   );
 };
 

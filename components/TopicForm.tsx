@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isContentInappropriate } from '../utils/moderation';
 
 interface TopicFormProps {
   onAddTopic: (title: string, description: string) => void;
@@ -9,15 +10,28 @@ const TopicForm: React.FC<TopicFormProps> = ({ onAddTopic, onClose }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  const [isChecking, setIsChecking] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) {
       setError('すべてのフィールドを入力してください。');
       return;
     }
+    setError('');
+    setIsChecking(true);
+
+    const isTitleUnsafe = await isContentInappropriate(title);
+    const isDescriptionUnsafe = await isContentInappropriate(description);
+
+    if (isTitleUnsafe || isDescriptionUnsafe) {
+      setError('不適切な言葉が含まれているため、投稿できません。');
+      setIsChecking(false);
+      return;
+    }
+
     onAddTopic(title, description);
-    onClose();
+    // The modal will close, so no need to set isChecking to false.
   };
 
   return (
@@ -53,15 +67,17 @@ const TopicForm: React.FC<TopicFormProps> = ({ onAddTopic, onClose }) => {
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+          disabled={isChecking}
+          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
         >
           キャンセル
         </button>
         <button
           type="submit"
-          className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+          disabled={isChecking}
+          className="flex justify-center items-center w-32 px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-md shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:bg-indigo-400 disabled:cursor-not-allowed"
         >
-          議題を提案
+          {isChecking ? '確認中...' : '議題を提案'}
         </button>
       </div>
     </form>

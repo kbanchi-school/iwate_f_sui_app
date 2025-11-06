@@ -1,4 +1,4 @@
-// Fix: Defining the data structures used throughout the application.
+
 export enum Stance {
   For = '賛成',
   Against = '反対',
@@ -10,6 +10,7 @@ export type UserRole = '生徒' | '先生';
 export interface User {
   name: string;
   role: UserRole;
+  grade?: number;
 }
 
 export interface Reply {
@@ -49,6 +50,8 @@ export interface Topic {
   author: User;
   opinions: Opinion[];
   meeting?: MeetingDetails;
+  // Fix: Add missing 'createdAt' property to align with its usage across the app.
+  createdAt: string;
 }
 
 export enum NotificationType {

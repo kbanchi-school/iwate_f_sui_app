@@ -1,114 +1,112 @@
-// Fix: Implementing the main App component with state management, handlers, and mock data.
 import React, { useState, useEffect } from 'react';
-import { Topic, Opinion, Stance, User, MeetingDetails, Question, Reply, UserRole } from './types';
 import Header from './components/Header';
 import TopicList from './components/TopicList';
 import TopicDetail from './components/TopicDetail';
+import UserSetup from './components/UserSetup';
 import Modal from './components/Modal';
 import TopicForm from './components/TopicForm';
 import MeetingForm from './components/MeetingForm';
-import UserSetup from './components/UserSetup';
+import MeetingConfirmation from './components/MeetingConfirmation';
+import { Topic, User, Opinion, Stance, Question, Reply, MeetingDetails, Notification, NotificationType } from './types';
 
 // Mock Data
-const initialUsers: { [key: string]: User } = {
-  teacher: { name: '田中 先生', role: '先生' },
-  student1: { name: '山田 太郎', role: '生徒' },
-  student2: { name: '鈴木 花子', role: '生徒' },
-  student3: { name: '佐藤 次郎', role: '生徒' },
-  student4: { name: '伊藤 さくら', role: '生徒' },
-};
-
 const initialTopics: Topic[] = [
   {
     id: 'topic-1',
-    title: '文化祭の出し物について',
-    description: '今年の文化祭で、私たちのクラスがどんな出し物をするか決めたいと思います。カフェ、お化け屋敷、演劇など、色々な案があると思いますが、みんなの意見を聞かせてください。',
-    author: initialUsers.student2,
+    title: '制服の廃止について',
+    description: '現在の制服制度を廃止し、私服での登校を許可することについて、生徒と先生の意見を募集します。メリット・デメリットを出し合って議論しましょう。',
+    author: { name: '鈴木先生', role: '先生' },
+    createdAt: new Date('2023-10-26T10:00:00Z').toISOString(),
     opinions: [
       {
         id: 'opinion-1-1',
-        text: 'カフェがいいと思います！準備も比較的簡単だし、みんなで協力して内装を考えたり、メニューを決めたりするのが楽しそうです。',
-        stance: Stance.For,
-        author: initialUsers.student3,
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-        likedBy: [initialUsers.student1.name, initialUsers.student4.name],
+        text: '制服は毎日の服装を考えなくていいので楽です。また、生徒間の経済格差が見えにくくなるというメリットもあると思います。',
+        stance: Stance.Against,
+        author: { name: '佐藤 健太', role: '生徒', grade: 2 },
+        createdAt: new Date('2023-10-26T11:00:00Z').toISOString(),
+        likedBy: ['高橋 美咲'],
         questions: [],
       },
       {
         id: 'opinion-1-2',
-        text: 'お化け屋敷は準備が大変そうだけど、一番盛り上がるんじゃないかな？みんなで怖がらせる役と驚く役をやるの、絶対楽しい！',
+        text: '私服にすることで、自己表現の機会が増え、個性を尊重する校風につながると思います。TPOを学ぶ良い機会にもなるはずです。',
         stance: Stance.For,
-        author: initialUsers.student4,
-        createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-        likedBy: [initialUsers.student2.name],
+        author: { name: '高橋 美咲', role: '生徒', grade: 3 },
+        createdAt: new Date('2023-10-26T11:30:00Z').toISOString(),
+        likedBy: ['佐藤 健太', '鈴木先生'],
         questions: [
             {
-                id: 'q-1-2-1',
-                text: 'お化け屋敷、面白そうですね！具体的にどんなお化けを出すか、何かアイデアはありますか？',
-                author: initialUsers.student1,
-                createdAt: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
+                id: 'q-1-1',
+                text: 'TPOを学ぶ機会とのことですが、守れない生徒が出てきた場合の指導はどう考えていますか？',
+                author: { name: '鈴木先生', role: '先生' },
+                createdAt: new Date('2023-10-26T14:00:00Z').toISOString(),
+                reply: {
+                    text: '最初は試行期間を設けて、服装のガイドラインを生徒会主体で作成するのはどうでしょうか。',
+                    author: { name: '高橋 美咲', role: '生徒', grade: 3 },
+                    createdAt: new Date('2023-10-26T15:00:00Z').toISOString(),
+                }
             }
         ],
       },
     ],
   },
-  {
-    id: 'topic-2',
-    title: 'クラスTシャツのデザイン',
-    description: '体育祭で着るクラスTシャツのデザインを募集します。背中にクラス全員の名前を入れるかどうか、色はどうするかなど、アイデアを出し合って最高のTシャツを作りましょう！',
-    author: initialUsers.teacher,
-    opinions: [],
-    meeting: {
-        method: '対面',
-        location: '3階 多目的室',
-        dateTime: new Date(Date.now() + 1000 * 60 * 60 * 24 * 5).toISOString(),
-    }
-  },
 ];
 
 
-function App() {
+const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [topics, setTopics] = useState<Topic[]>(initialTopics);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
-  const [isNewTopicModalOpen, setIsNewTopicModalOpen] = useState(false);
-  const [isMeetingMode, setIsMeetingMode] = useState(false);
-  const [topicForMeetingId, setTopicForMeetingId] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+
+  // Modal states
   const [isUserSetupModalOpen, setIsUserSetupModalOpen] = useState(false);
+  const [isNewTopicModalOpen, setIsNewTopicModalOpen] = useState(false);
+  const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
+  const [topicForMeeting, setTopicForMeeting] = useState<Topic | null>(null);
+  const [showMeetingConfirmation, setShowMeetingConfirmation] = useState(false);
+  
+  const [isMeetingMode, setIsMeetingMode] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedUser = localStorage.getItem('school_debate_user');
-      if (savedUser) {
-        setCurrentUser(JSON.parse(savedUser));
-      }
-    } catch (error) {
-      console.error("Failed to parse user data from localStorage", error);
-      localStorage.removeItem('school_debate_user');
+    // Load user, topics, and notifications from localStorage
+    const savedUser = localStorage.getItem('school-meeting-user');
+    const savedTopics = localStorage.getItem('school-meeting-topics');
+
+    if (savedUser) {
+      setCurrentUser(JSON.parse(savedUser));
+    }
+    if (savedTopics) {
+      setTopics(JSON.parse(savedTopics));
+    } else {
+      setTopics(initialTopics); // Load mock data if nothing is saved
     }
   }, []);
 
-  const saveCurrentUser = (user: User) => {
-    try {
-      localStorage.setItem('school_debate_user', JSON.stringify(user));
-      setCurrentUser(user);
-    } catch (error) {
-      console.error("Failed to save user data to localStorage", error);
+  // Persist data to localStorage
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem('school-meeting-user', JSON.stringify(currentUser));
     }
+  }, [currentUser]);
+
+  useEffect(() => {
+    localStorage.setItem('school-meeting-topics', JSON.stringify(topics));
+  }, [topics]);
+
+  const addNotification = (newNotification: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => {
+    const notification: Notification = {
+      ...newNotification,
+      id: `notif-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      isRead: false,
+    };
+    setNotifications(prev => [notification, ...prev]);
   };
 
-  const handleSaveUserSettings = (user: User) => {
-    saveCurrentUser(user);
+  const handleSaveUser = (user: User) => {
+    setCurrentUser(user);
     setIsUserSetupModalOpen(false);
-  };
-
-  const handleSelectTopic = (topic: Topic) => {
-    setSelectedTopic(topic);
-    setIsMeetingMode(false);
-  };
-
-  const handleBackToList = () => {
-    setSelectedTopic(null);
   };
 
   const handleAddTopic = (title: string, description: string) => {
@@ -119,167 +117,189 @@ function App() {
       description,
       author: currentUser,
       opinions: [],
+      createdAt: new Date().toISOString(),
     };
     setTopics(prevTopics => [newTopic, ...prevTopics]);
-  };
-  
-  const handleAddOpinion = (opinionData: Omit<Opinion, 'id' | 'createdAt' | 'likedBy' | 'questions' | 'author'>) => {
-    if (!selectedTopic || !currentUser) return;
-    const newOpinion: Opinion = {
-      ...opinionData,
-      id: `opinion-${Date.now()}`,
-      author: currentUser,
-      createdAt: new Date().toISOString(),
-      likedBy: [],
-      questions: [],
-    };
-
-    const updatedTopics = topics.map(topic => {
-      if (topic.id === selectedTopic.id) {
-        return { ...topic, opinions: [...topic.opinions, newOpinion] };
-      }
-      return topic;
-    });
-
-    setTopics(updatedTopics);
-    setSelectedTopic(updatedTopics.find(t => t.id === selectedTopic.id) || null);
-  };
-
-  const handleLikeOpinion = (opinionId: string) => {
-    if (!selectedTopic || !currentUser) return;
-    
-    const updatedTopics = topics.map(topic => {
-      if (topic.id === selectedTopic.id) {
-        const updatedOpinions = topic.opinions.map(opinion => {
-          if (opinion.id === opinionId) {
-            const isLiked = opinion.likedBy.includes(currentUser.name);
-            const newLikedBy = isLiked
-              ? opinion.likedBy.filter(name => name !== currentUser.name)
-              : [...opinion.likedBy, currentUser.name];
-            return { ...opinion, likedBy: newLikedBy };
-          }
-          return opinion;
-        });
-        return { ...topic, opinions: updatedOpinions };
-      }
-      return topic;
-    });
-
-    setTopics(updatedTopics);
-    setSelectedTopic(updatedTopics.find(t => t.id === selectedTopic.id) || null);
-  };
-
-  const handleAddQuestion = (opinionId: string, questionText: string) => {
-    if (!selectedTopic || !currentUser) return;
-    
-    const newQuestion: Question = {
-        id: `question-${Date.now()}`,
-        text: questionText,
-        author: currentUser,
-        createdAt: new Date().toISOString(),
-    };
-
-    const updatedTopics = topics.map(topic => {
-        if (topic.id === selectedTopic.id) {
-            const updatedOpinions = topic.opinions.map(opinion => {
-                if (opinion.id === opinionId) {
-                    return { ...opinion, questions: [...opinion.questions, newQuestion] };
-                }
-                return opinion;
-            });
-            return { ...topic, opinions: updatedOpinions };
-        }
-        return topic;
-    });
-
-    setTopics(updatedTopics);
-    setSelectedTopic(updatedTopics.find(t => t.id === selectedTopic.id) || null);
-  };
-
-  const handleAddReply = (opinionId: string, questionId: string, replyText: string) => {
-    if (!selectedTopic || !currentUser) return;
-
-    const newReply: Reply = {
-        text: replyText,
-        author: currentUser,
-        createdAt: new Date().toISOString(),
-    };
-
-    const updatedTopics = topics.map(topic => {
-        if (topic.id === selectedTopic.id) {
-            const updatedOpinions = topic.opinions.map(opinion => {
-                if (opinion.id === opinionId) {
-                    const updatedQuestions = opinion.questions.map(q => {
-                        if (q.id === questionId) {
-                            return { ...q, reply: newReply };
-                        }
-                        return q;
-                    });
-                    return { ...opinion, questions: updatedQuestions };
-                }
-                return opinion;
-            });
-            return { ...topic, opinions: updatedOpinions };
-        }
-        return topic;
-    });
-
-    setTopics(updatedTopics);
-    setSelectedTopic(updatedTopics.find(t => t.id === selectedTopic.id) || null);
-  };
-
-  const handleSetMeeting = (details: MeetingDetails) => {
-    if (!topicForMeetingId) return;
-    
-    const updatedTopics = topics.map(topic => {
-      if (topic.id === topicForMeetingId) {
-        return { ...topic, meeting: details };
-      }
-      return topic;
-    });
-
-    setTopics(updatedTopics);
-    setTopicForMeetingId(null);
-    setIsMeetingMode(false);
+    setIsNewTopicModalOpen(false);
   };
   
   const handleSelectTopicForMeeting = (topicId: string) => {
-    if (!currentUser) return;
     const topic = topics.find(t => t.id === topicId);
-    if (topic && topic.author.name === currentUser.name) {
-        setTopicForMeetingId(topicId);
-    } else {
-        alert('会議を設定できるのは、議題の提案者のみです。');
+    if (topic) {
+        if(topic.author.name !== currentUser?.name){
+            alert('会議を設定できるのは、議題の提案者のみです。');
+            return;
+        }
+        setTopicForMeeting(topic);
+        setIsMeetingModalOpen(true);
     }
+    setIsMeetingMode(false);
+  };
+  
+  const handleOpenMeetingModalForEdit = (topicId: string) => {
+     const topic = topics.find(t => t.id === topicId);
+     if (topic) {
+        setTopicForMeeting(topic);
+        setIsMeetingModalOpen(true);
+     }
   };
 
-  const topicForMeeting = topics.find(t => t.id === topicForMeetingId) || null;
+  const handleScheduleMeeting = (details: MeetingDetails) => {
+      if (!topicForMeeting) return;
+      setTopics(prevTopics => prevTopics.map(t => 
+        t.id === topicForMeeting.id ? { ...t, meeting: details } : t
+      ));
+      if(selectedTopic?.id === topicForMeeting.id) {
+          setSelectedTopic(prev => prev ? {...prev, meeting: details} : null);
+      }
+      setIsMeetingModalOpen(false);
+      setTopicForMeeting(null);
+      setShowMeetingConfirmation(true);
+      setTimeout(() => setShowMeetingConfirmation(false), 2500);
+  };
   
+  const handleCancelMeeting = (topicId: string) => {
+      if(window.confirm('本当にこの会議をキャンセルしますか？')){
+          setTopics(prevTopics => prevTopics.map(t => {
+              if (t.id === topicId) {
+                  const { meeting, ...rest } = t;
+                  return rest;
+              }
+              return t;
+          }));
+          if(selectedTopic?.id === topicId) {
+              const { meeting, ...rest } = selectedTopic;
+              setSelectedTopic(rest);
+          }
+      }
+  };
+
+  const handleAddOpinion = (opinionData: Omit<Opinion, 'id' | 'createdAt' | 'likedBy' | 'questions' | 'author'>) => {
+    if (!currentUser || !selectedTopic) return;
+    const newOpinion: Opinion = {
+        ...opinionData,
+        id: `opinion-${Date.now()}`,
+        author: currentUser,
+        createdAt: new Date().toISOString(),
+        likedBy: [],
+        questions: [],
+    };
+    const updatedTopics = topics.map(topic => {
+        if (topic.id === selectedTopic.id) {
+            const updatedOpinions = [...topic.opinions, newOpinion];
+            const updatedTopic = { ...topic, opinions: updatedOpinions };
+            setSelectedTopic(updatedTopic);
+            return updatedTopic;
+        }
+        return topic;
+    });
+    setTopics(updatedTopics);
+  };
+
+  const handleToggleLike = (opinionId: string) => {
+    if (!currentUser || !selectedTopic) return;
+    const updatedTopics = topics.map(topic => {
+      if (topic.id === selectedTopic.id) {
+        const updatedOpinions = topic.opinions.map(op => {
+          if (op.id === opinionId) {
+            const isLiked = op.likedBy.includes(currentUser.name);
+            const newLikedBy = isLiked 
+              ? op.likedBy.filter(name => name !== currentUser.name)
+              : [...op.likedBy, currentUser.name];
+            return { ...op, likedBy: newLikedBy };
+          }
+          return op;
+        });
+        const updatedTopic = { ...topic, opinions: updatedOpinions };
+        setSelectedTopic(updatedTopic);
+        return updatedTopic;
+      }
+      return topic;
+    });
+    setTopics(updatedTopics);
+  };
+
+  const handleAddQuestion = (opinionId: string, questionText: string) => {
+    if (!currentUser || !selectedTopic) return;
+    const newQuestion: Question = {
+      id: `q-${Date.now()}`,
+      text: questionText,
+      author: currentUser,
+      createdAt: new Date().toISOString(),
+    };
+    const updatedTopics = topics.map(topic => {
+      if (topic.id === selectedTopic.id) {
+        const updatedOpinions = topic.opinions.map(op => {
+          if (op.id === opinionId) {
+            return { ...op, questions: [...op.questions, newQuestion] };
+          }
+          return op;
+        });
+        const updatedTopic = { ...topic, opinions: updatedOpinions };
+        setSelectedTopic(updatedTopic);
+        return updatedTopic;
+      }
+      return topic;
+    });
+    setTopics(updatedTopics);
+  };
+
+  const handleAddReply = (opinionId: string, questionId: string, replyText: string) => {
+    if (!currentUser || !selectedTopic) return;
+    const newReply: Reply = {
+      text: replyText,
+      author: currentUser,
+      createdAt: new Date().toISOString(),
+    };
+    const updatedTopics = topics.map(topic => {
+      if (topic.id === selectedTopic.id) {
+        const updatedOpinions = topic.opinions.map(op => {
+          if (op.id === opinionId) {
+            const updatedQuestions = op.questions.map(q => {
+              if (q.id === questionId) {
+                return { ...q, reply: newReply };
+              }
+              return q;
+            });
+            return { ...op, questions: updatedQuestions };
+          }
+          return op;
+        });
+        const updatedTopic = { ...topic, opinions: updatedOpinions };
+        setSelectedTopic(updatedTopic);
+        return updatedTopic;
+      }
+      return topic;
+    });
+    setTopics(updatedTopics);
+  };
+  
+
   if (!currentUser) {
-    return <UserSetup onSave={saveCurrentUser} />;
+    return <UserSetup onSave={handleSaveUser} />;
   }
 
   return (
-    <div className="bg-gradient-to-br from-slate-100 via-white to-blue-100 min-h-screen font-sans">
-      <Header 
-        currentUser={currentUser}
-        onOpenSettings={() => setIsUserSetupModalOpen(true)}
-      />
-      <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <div className="bg-amber-50 min-h-screen">
+      <Header currentUser={currentUser} onOpenSettings={() => setIsUserSetupModalOpen(true)} />
+      
+      <main>
         {selectedTopic ? (
           <TopicDetail
             topic={selectedTopic}
-            onBack={handleBackToList}
+            currentUser={currentUser}
+            onBack={() => setSelectedTopic(null)}
             onAddOpinion={handleAddOpinion}
-            onLikeOpinion={handleLikeOpinion}
+            onToggleLike={handleToggleLike}
             onAddQuestion={handleAddQuestion}
             onAddReply={handleAddReply}
-            currentUser={currentUser}
+            onEditMeeting={handleOpenMeetingModalForEdit}
+            onCancelMeeting={handleCancelMeeting}
           />
         ) : (
           <TopicList
             topics={topics}
-            onSelectTopic={handleSelectTopic}
+            onSelectTopic={setSelectedTopic}
             onOpenNewTopicModal={() => setIsNewTopicModalOpen(true)}
             isMeetingMode={isMeetingMode}
             onToggleMeetingMode={setIsMeetingMode}
@@ -288,47 +308,34 @@ function App() {
           />
         )}
       </main>
-      
-      <Modal
-        isOpen={isNewTopicModalOpen}
-        onClose={() => setIsNewTopicModalOpen(false)}
-        title="新しい議題を提案"
-      >
-        <TopicForm
-          onAddTopic={handleAddTopic}
-          onClose={() => setIsNewTopicModalOpen(false)}
-        />
-      </Modal>
 
-      <Modal
-        isOpen={!!topicForMeeting}
-        onClose={() => setTopicForMeetingId(null)}
-        title="会議を設定"
-      >
-        {topicForMeeting && (
-            <MeetingForm
-                topicTitle={topicForMeeting.title}
-                onSubmit={handleSetMeeting}
-                onClose={() => setTopicForMeetingId(null)}
-            />
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={isUserSetupModalOpen}
-        onClose={() => setIsUserSetupModalOpen(false)}
-        title="ユーザー設定の変更"
-      >
+      <Modal isOpen={isUserSetupModalOpen} onClose={() => setIsUserSetupModalOpen(false)} title="ユーザー設定">
         <UserSetup
-          onSave={handleSaveUserSettings}
+          onSave={handleSaveUser}
           onClose={() => setIsUserSetupModalOpen(false)}
           currentUser={currentUser}
           isModal={true}
         />
       </Modal>
 
+      <Modal isOpen={isNewTopicModalOpen} onClose={() => setIsNewTopicModalOpen(false)} title="新しい議題を提案">
+        <TopicForm onAddTopic={handleAddTopic} onClose={() => setIsNewTopicModalOpen(false)} />
+      </Modal>
+      
+      <Modal isOpen={isMeetingModalOpen} onClose={() => setIsMeetingModalOpen(false)} title={`「${topicForMeeting?.title}」の会議設定`}>
+        {topicForMeeting && (
+          <MeetingForm 
+            topic={topicForMeeting}
+            onSchedule={handleScheduleMeeting}
+            onClose={() => setIsMeetingModalOpen(false)}
+            initialDetails={topicForMeeting.meeting}
+          />
+        )}
+      </Modal>
+
+      {showMeetingConfirmation && <MeetingConfirmation />}
     </div>
   );
-}
+};
 
 export default App;

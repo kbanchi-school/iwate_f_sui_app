@@ -1,3 +1,4 @@
+
 // Fix: Providing an implementation for the Header component.
 import React, { useState } from 'react';
 import { User } from '../types';
@@ -14,13 +15,13 @@ const Header: React.FC<HeaderProps> = ({ currentUser, onOpenSettings }) => {
   const unreadCount = 0; // Placeholder for notification count
 
   return (
-    <header className="bg-white/70 backdrop-blur-xl shadow-sm sticky top-0 z-40 border-b border-slate-900/10">
+    <header className="bg-white/80 backdrop-blur-lg shadow-sm sticky top-0 z-40 border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           <div className="flex items-center space-x-3">
              <AcademicCapIcon className="h-8 w-8 text-indigo-500"/>
-             <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-cyan-500 tracking-tight">
-                クラス会議
+             <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+                学校会議
              </h1>
           </div>
 
@@ -28,7 +29,7 @@ const Header: React.FC<HeaderProps> = ({ currentUser, onOpenSettings }) => {
             <div className="relative">
               <button
                 onClick={() => setIsNotificationsOpen(prev => !prev)}
-                className="p-2 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                className="p-2 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white focus:ring-indigo-500"
                 aria-label="通知を開く"
               >
                 <BellIcon className="h-6 w-6" />
@@ -52,12 +53,15 @@ const Header: React.FC<HeaderProps> = ({ currentUser, onOpenSettings }) => {
 
             <button
               onClick={onOpenSettings}
-              className="flex items-center space-x-2 text-slate-600 group p-2 rounded-lg hover:bg-slate-200/60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+              className="flex items-center space-x-2 text-slate-600 group p-2 rounded-lg hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white focus:ring-indigo-500"
               aria-label="ユーザー設定を開く"
             >
               <UserCircleIcon className="h-8 w-8 text-slate-400 group-hover:text-indigo-500" />
               <div className="text-left hidden sm:block">
-                <p className="text-sm font-semibold text-slate-800">{currentUser.name}</p>
+                <p className="text-sm font-semibold text-slate-800">
+                  {currentUser.name}
+                  {currentUser.role === '生徒' && currentUser.grade && ` (${currentUser.grade}年)`}
+                </p>
                 <p className="text-xs text-slate-500">{currentUser.role}</p>
               </div>
             </button>
